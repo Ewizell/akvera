@@ -10,6 +10,7 @@ import {
   getCategoryAncestors,
   getDescendantCategoryIds,
   getCategoryChildren,
+  getCategoryProductCounts,
   PAGE_SIZE,
 } from "@/lib/catalog-query";
 import { getVisibleCategoryIds } from "@/lib/visibility";
@@ -173,11 +174,12 @@ export default async function CategoryPage({
   const visibleChildren = category.children.filter((c) => visibleCategoryIds.includes(c.id));
 
   if (visibleChildren.length > 0) {
+    const counts = await getCategoryProductCounts();
     const tileItems = visibleChildren.map((child) => ({
       slug: child.slug,
       name: child.name,
       href: `${tilePath}/${child.slug}`,
-      productCount: child._count.products,
+      productCount: counts.get(child.id) ?? 0,
       imageUrl: child.imageUrl,
     }));
 
@@ -231,6 +233,7 @@ export default async function CategoryPage({
       });
 
   const siblingsSource = rawSiblingsSource.filter((s) => visibleCategoryIds.includes(s.id));
+  const counts = await getCategoryProductCounts();
 
   const categoryNav: CategoryNavData = {
     allProductsLink: parent
@@ -242,7 +245,7 @@ export default async function CategoryPage({
       name: s.name,
       slug: s.slug,
       href: `/category/${[...ancestors.map((a) => a.slug), s.slug].join("/")}`,
-      productCount: s._count.products,
+      productCount: counts.get(s.id) ?? 0,
     })),
   };
 
