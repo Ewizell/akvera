@@ -3,6 +3,7 @@ import { assertAdmin } from '@/lib/auth/assert-admin';
 import { prisma } from '@/lib/prisma'
 import { uploadImageServer } from '@/lib/actions/upload'
 import { revalidateSite } from '@/lib/revalidate'
+import { getCategoryProductCounts } from '@/lib/catalog-query'
 
 type CategoryNode = {
   id: string
@@ -123,6 +124,18 @@ revalidateSite()
 
 export async function deleteCategory(id: string) {
   await assertAdmin()
+  const childrenCount = await prisma.category.count({ where: { parentId: id } })
+  if (childrenCount > 0) {
+    return { success: false, error: `Сначала удалите подкатегории: ${childrenCount}` }
+  }
+
+  const productsCount = await prisma.product.count({
+    where: { OR: [{ categoryId: id }, { categories: { some: { id } } }] },
+  })
+  if (productsCount > 0) {
+    return { success: false, error: `В категории есть товары (включая скрытые): ${productsCount}. Перенесите их или удалите.` }
+  }
+
   try {
     await prisma.category.delete({
       where: { id },
@@ -157,15 +170,11 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
       slug: true,
       parentId: true,
       iconUrl: true,
-      products: {
-        where: { isHidden: false },
-        select: { id: true },
-      },
     },
   })
 
+  const counts = await getCategoryProductCounts()
   const byId = new Map<string, CategoryNode>()
-  const ownIds = new Map<string, Set<string>>()
 
   for (const c of categories) {
     byId.set(c.id, {
@@ -173,10 +182,9 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
       name: c.name,
       slug: c.slug,
       iconUrl: c.iconUrl,
-      productCount: 0,
+      productCount: counts.get(c.id) ?? 0,
       children: [],
     })
-    ownIds.set(c.id, new Set(c.products.map((p) => p.id)))
   }
 
   const roots: CategoryNode[] = []
@@ -192,17 +200,6 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
       roots.push(node)
     }
   }
-
-  // уникальные товары по всему поддереву
-  function collect(node: CategoryNode): Set<string> {
-    const ids = new Set<string>(ownIds.get(node.id))
-    for (const child of node.children) {
-      for (const id of collect(child)) ids.add(id)
-    }
-    node.productCount = ids.size
-    return ids
-  }
-  roots.forEach(collect)
 
   return roots
 }

@@ -8,11 +8,6 @@ export async function importRow(row: ImportRow, opts: ImportOptions): Promise<Im
   if (!row.categoryPath.length) return { sku: row.sku, status: 'skipped', message: 'нет категории' };
 
   try {
-    const categoryId = await resolveCategory(row.categoryPath);
-    if (!categoryId) return { sku: row.sku, status: 'skipped', message: 'не удалось определить категорию' };
-    const brandId = await resolveBrand(row.brandName);
-    const shortDescription = row.shortDescription?.slice(0, 200);
-
     const existing = await prisma.productVariant.findUnique({ where: { sku: row.sku } });
 
     if (!existing && opts.mode === 'update-only') {
@@ -21,6 +16,11 @@ export async function importRow(row: ImportRow, opts: ImportOptions): Promise<Im
     if (existing && opts.mode === 'create-only') {
       return { sku: row.sku, status: 'skipped', message: 'товар уже есть в базе — обновление пропущено (режим "только добавление новых")' };
     }
+
+    const categoryId = await resolveCategory(row.categoryPath);
+    if (!categoryId) return { sku: row.sku, status: 'skipped', message: 'не удалось определить категорию' };
+    const brandId = await resolveBrand(row.brandName);
+    const shortDescription = row.shortDescription?.slice(0, 200);
 
     if (existing) {
       await prisma.product.update({
